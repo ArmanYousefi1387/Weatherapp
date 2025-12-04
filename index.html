@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>خانه هوشمند من - وضعیت هوا</title>
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- Alpine.js -->
+<script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v30.1.0/dist/font-face.css" rel="stylesheet">
+
+<style>
+body { 
+  font-family: 'Vazirmatn', sans-serif; 
+  transition: background 0.6s, color 0.6s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ================= Glass + Neon ================= */
+.glass {
+  backdrop-filter: blur(15px) saturate(180%);
+  -webkit-backdrop-filter: blur(15px) saturate(180%);
+  border-radius: 20px;
+  border: 1px solid;
+  transition: all 0.6s;
+  position: relative;
+  overflow: hidden;
+  cursor: default;
+}
+.neon { box-shadow: 0 0 20px 2px; transition: all 0.6s; }
+
+/* ================= AQI کارت ================= */
+.aqi-card {
+  animation: aqiPulse 2s ease-in-out infinite;
+  position: relative;
+}
+@keyframes aqiPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
+
+.aqi-glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0.3;
+  filter: blur(25px);
+  animation: glowPulse 2s ease-in-out infinite;
+}
+@keyframes glowPulse {
+  0%, 100% { opacity: 0.2; transform: translate(-50%, -50%) scale(1); }
+  50% { opacity: 0.5; transform: translate(-50%, -50%) scale(1.1); }
+}
+
+/* ================= Wind bar ================= */
+.wind-bar-bg { 
+  background: linear-gradient(to right,#c3dafe,#e0e7ff); 
+  border-radius: 9999px; 
+  height: 8px; 
+}
+.wind-bar-fill { 
+  height: 8px; 
+  border-radius: 9999px; 
+  transition: width 0.6s, background 0.6s; 
+}
+
+/* ================= Weather icon animation ================= */
+.weather-icon { 
+  font-size: 3.5rem; 
+  animation: float 3s ease-in-out infinite; 
+}
+@keyframes float { 
+  0%,100% { transform: translateY(0); } 
+  50% { transform: translateY(-8px); } 
+}
+
+/* ================= Arrow rotation for wind ================= */
+.rotate-arrow { transition: transform 0.6s; }
+
+/* ================= Theme Toggle ================= */
+.theme-toggle {
+  z-index: 50;
+  transition: transform 0.2s;
+}
+.theme-toggle:hover {
+  transform: scale(1.05);
+}
+.theme-toggle:active {
+  transform: scale(0.95);
+}
+.star {
+  position: absolute;
+  background: white;
+  border-radius: 50%;
+  animation: twinkle 2s infinite;
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* ================= Responsive Adjustments ================= */
+@media (max-width: 768px) {
+  .glass {
+    border-radius: 16px;
+    padding: 1rem !important;
+  }
+  
+  .weather-icon {
+    font-size: 2.5rem;
+  }
+  
+  .aqi-glow {
+    width: 100px;
+    height: 100px;
+  }
+  
+  h2 {
+    font-size: 1.125rem !important;
+  }
+  
+  .rotate-arrow {
+    font-size: 3rem !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .glass {
+    padding: 0.875rem !important;
+  }
+  
+  .weather-icon {
+    font-size: 2rem;
+  }
+  
+  h2 {
+    font-size: 1rem !important;
+    margin-bottom: 0.5rem !important;
+  }
+}
+
+/* ================= Theme Styles ================= */
+body.dark { 
+  background: linear-gradient(135deg,#0f0f1a,#1a1a2e); 
+  color: #f0f0f0; 
+}
+body.light { 
+  background: linear-gradient(135deg,#f8f9ff,#e0e7ff); 
+  color: #111; 
+}
+.dark .glass { 
+  background: rgba(20,20,30,0.6); 
+  border-color: #9d00ff; 
+  color:#f0f0f0; 
+  box-shadow:0 0 20px #9d00ff44; 
+}
+.light .glass { 
+  background: rgba(255,255,255,0.7); 
+  border-color: #4a8eff; 
+  color:#111; 
+  box-shadow:0 0 20px #4a8eff44; 
+}
+</style>
+</head>
+
+<body x-data="weatherApp()" x-init="init()" :class="theme">
+
+<!-- ================= Theme Switch ================= -->
+<div class="absolute top-4 left-4 cursor-pointer theme-toggle group" @click="toggleTheme()">
+  <div class="relative w-16 h-8 rounded-full transition-all duration-500 overflow-hidden"
+       :class="theme==='dark' ? 'bg-gradient-to-r from-indigo-900 to-purple-900' : 'bg-gradient-to-r from-cyan-400 to-blue-400'">
+    
+    <!-- کشو لغزنده -->
+    <div class="absolute top-1 transition-all duration-500 ease-in-out w-6 h-6 rounded-full backdrop-blur-md"
+         :class="theme==='dark' ? 'right-1 bg-slate-700/80' : 'left-1 bg-white/90'"
+         :style="theme==='dark' ? 'box-shadow: 0 0 10px #fbbf24' : 'box-shadow: 0 0 10px #60a5fa'">
+    </div>
+    
+    <!-- آیکون ماه -->
+    <div class="absolute top-1.5 right-2 transition-all duration-500"
+         :class="theme==='dark' ? 'opacity-100' : 'opacity-0'">
+      <svg class="w-5 h-5 text-yellow-300" fill="currentColor" viewBox="0 0 24 24">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+      </svg>
+    </div>
+    
+    <!-- آیکون خورشید -->
+    <div class="absolute top-1.5 left-2 transition-all duration-500"
+         :class="theme==='light' ? 'opacity-100' : 'opacity-0'">
+      <svg class="w-5 h-5 text-yellow-500" fill="currentColor" viewBox="0 0 24 24">
+        <path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.758 17.303a.75.75 0 00-1.061-1.06l-1.591 1.59a.75.75 0 001.06 1.061l1.591-1.59zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.697 7.757a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 00-1.061 1.06l1.59 1.591z"/>
+      </svg>
+    </div>
+    
+    <!-- ستاره‌های کوچک در حالت شب -->
+    <div class="absolute inset-0 transition-opacity duration-500" :class="theme==='dark' ? 'opacity-100' : 'opacity-0'">
+      <div class="star" style="top: 15%; right: 25%; width: 2px; height: 2px;"></div>
+      <div class="star" style="top: 60%; right: 70%; width: 1.5px; height: 1.5px;"></div>
+      <div class="star" style="top: 35%; right: 85%; width: 1px; height: 1px;"></div>
+    </div>
+  </div>
+  
+  <!-- تولتیپ -->
+  <div class="absolute top-10 left-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none whitespace-nowrap">
+    <div class="bg-gray-800 text-white text-xs px-2 py-1 rounded">
+      <span x-text="theme==='dark' ? 'حالت روز' : 'حالت شب'"></span>
+    </div>
+  </div>
+</div>
+
+<!-- ================= Weather Cards ================= -->
+<div class="min-h-screen flex flex-col items-center justify-center px-3 sm:px-4 py-10 gap-4 sm:gap-6 transition-colors duration-600">
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 w-full max-w-5xl">
+
+    <!-- ================= AQI Card ================= -->
+    <div class="glass neon aqi-card p-4 sm:p-6 relative">
+      <!-- هاله رنگی درخشان -->
+      <div class="aqi-glow" :style="'background:'+aqiGlowColor"></div>
+      
+      <!-- محتوای اصلی -->
+      <div class="relative z-10">
+        <h2 class="text-lg sm:text-xl mb-2 sm:mb-3 font-bold">کیفیت هوا</h2>
+        
+        <!-- emoji بزرگ با انیمیشن -->
+        <div class="flex justify-center mb-2 sm:mb-3">
+          <div class="text-4xl sm:text-6xl animate-bounce" x-text="aqiEmoji"></div>
+        </div>
+        
+        <!-- عدد AQI با دایره دور آن -->
+        <div class="flex justify-center mb-2 sm:mb-3">
+          <div class="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
+            <svg class="absolute w-full h-full -rotate-90">
+              <circle cx="48" cy="48" r="42" stroke="currentColor" stroke-width="5" fill="none" opacity="0.2" class="sm:hidden"/>
+              <circle cx="48" cy="48" r="42" :stroke="aqiGlowColor" stroke-width="5" fill="none" 
+                      :style="'stroke-dasharray: 264; stroke-dashoffset: '+(264 - (aqi/500)*264)" 
+                      class="transition-all duration-1000 sm:hidden"/>
+              <circle cx="56" cy="56" r="50" stroke="currentColor" stroke-width="6" fill="none" opacity="0.2" class="hidden sm:block"/>
+              <circle cx="56" cy="56" r="50" :stroke="aqiGlowColor" stroke-width="6" fill="none" 
+                      :style="'stroke-dasharray: 314; stroke-dashoffset: '+(314 - (aqi/500)*314)" 
+                      class="transition-all duration-1000 hidden sm:block"/>
+            </svg>
+            <p class="text-3xl sm:text-4xl font-extrabold z-10" x-text="aqi"></p>
+          </div>
+        </div>
+        
+        <!-- متن وضعیت -->
+        <p class="text-base sm:text-lg font-bold text-center mb-2" x-text="aqiText"></p>
+        
+        <!-- توصیه عملی -->
+        <div class="mt-2 sm:mt-3 p-2 sm:p-3 rounded-lg bg-black/20 dark:bg-white/10 border-r-4" :style="'border-color:'+aqiGlowColor">
+          <p class="text-xs sm:text-sm leading-relaxed" x-text="aqiAdvice"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= Wind Card ================= -->
+    <div class="glass neon p-4 sm:p-6 relative overflow-hidden">
+      <h2 class="text-lg sm:text-xl mb-3 sm:mb-4 font-bold">سرعت و جهت باد</h2>
+      
+      <div class="flex flex-col items-center gap-3 sm:gap-4">
+        <!-- قطب نما چرخان با دایره پیشرفت -->
+        <div class="relative w-32 h-32 sm:w-40 sm:h-40 flex items-center justify-center">
+          <!-- دایره بیرونی با درجات -->
+          <svg class="absolute w-full h-full" viewBox="0 0 160 160">
+            <!-- دایره پس‌زمینه -->
+            <circle cx="80" cy="80" r="70" fill="none" stroke="currentColor" stroke-width="2" opacity="0.1"/>
+            
+            <!-- خطوط درجه اصلی (N, E, S, W) -->
+            <line x1="80" y1="15" x2="80" y2="25" stroke="currentColor" stroke-width="2" opacity="0.4"/>
+            <text x="80" y="12" text-anchor="middle" class="text-xs fill-current opacity-60">N</text>
+            
+            <line x1="145" y1="80" x2="135" y2="80" stroke="currentColor" stroke-width="2" opacity="0.4"/>
+            <text x="152" y="84" text-anchor="middle" class="text-xs fill-current opacity-60">E</text>
+            
+            <line x1="80" y1="145" x2="80" y2="135" stroke="currentColor" stroke-width="2" opacity="0.4"/>
+            <text x="80" y="156" text-anchor="middle" class="text-xs fill-current opacity-60">S</text>
+            
+            <line x1="15" y1="80" x2="25" y2="80" stroke="currentColor" stroke-width="2" opacity="0.4"/>
+            <text x="8" y="84" text-anchor="middle" class="text-xs fill-current opacity-60">W</text>
+            
+            <!-- دایره پیشرفت سرعت -->
+            <circle cx="80" cy="80" r="70" fill="none" stroke="currentColor" stroke-width="4" opacity="0.15" 
+                    class="transition-all duration-500"/>
+            <circle cx="80" cy="80" r="70" fill="none" :stroke="windColor" stroke-width="4" 
+                    stroke-linecap="round"
+                    :style="'stroke-dasharray: 440; stroke-dashoffset: '+(440 - (windSpeed/windMax)*440)" 
+                    class="transition-all duration-1000 -rotate-90 origin-center"
+                    style="transform-origin: center;"/>
+          </svg>
+          
+          <!-- فلش قطب نما چرخان -->
+          <div class="absolute inset-0 flex items-center justify-center transition-transform duration-700 ease-out"
+               :style="'transform: rotate(' + windDeg + 'deg)'">
+            <div class="relative">
+              <!-- قسمت قرمز (شمال) -->
+              <div class="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-full">
+                <div class="w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-b-[40px]"
+                     :class="windSpeed > 15 ? 'border-b-red-500' : 'border-b-red-400'">
+                </div>
+              </div>
+              <!-- قسمت سفید (جنوب) -->
+              <div class="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-full">
+                <div class="w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-t-[40px]"
+                     :class="windSpeed > 15 ? 'border-t-gray-300' : 'border-t-gray-400'">
+                </div>
+              </div>
+              <!-- نقطه مرکزی -->
+              <div class="w-3 h-3 rounded-full bg-gray-600 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"></div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- سرعت باد با انیمیشن -->
+        <div class="text-center">
+          <p class="text-4xl sm:text-5xl font-extrabold mb-1 transition-all duration-500" 
+             :style="'color: ' + windColor"
+             x-text="windSpeed"></p>
+          <p class="text-sm sm:text-base opacity-70">کیلومتر در ساعت</p>
+        </div>
+        
+        <!-- جهت باد با ایموجی -->
+        <div class="flex items-center gap-2 px-4 py-2 rounded-full bg-black/10 dark:bg-white/10">
+          <span class="text-lg">🧭</span>
+          <span class="text-sm sm:text-base font-bold" x-text="windDirText"></span>
+        </div>
+        
+        <!-- دسته‌بندی قدرت باد -->
+        <div class="w-full mt-2">
+          <div class="flex items-center justify-between text-xs sm:text-sm mb-2">
+            <span class="opacity-70">قدرت باد:</span>
+            <span class="font-bold" x-text="windStrength"></span>
+          </div>
+          
+          <!-- نوار رنگی سرعت -->
+          <div class="relative w-full h-3 rounded-full overflow-hidden"
+               style="background: linear-gradient(to right, #6ee7b7, #60a5fa, #f87171)">
+            <!-- نشانگر سرعت فعلی -->
+            <div class="absolute top-0 h-full w-1 bg-white shadow-lg transition-all duration-700"
+                 :style="'left: ' + Math.min((windSpeed/windMax)*100, 100) + '%'"></div>
+          </div>
+          
+          <!-- برچسب‌های راهنما -->
+          <div class="flex justify-between text-[10px] mt-1 opacity-60">
+            <span>آرام</span>
+            <span>متوسط</span>
+            <span>تند</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= Temperature Card ================= -->
+    <div class="glass neon text-center p-4 sm:p-6">
+      <h2 class="text-lg sm:text-xl mb-2 font-bold">وضعیت فعلی هوا</h2>
+      <div class="flex flex-col items-center gap-2">
+        <div class="weather-icon" x-text="weatherIcon"></div>
+        <p class="text-4xl sm:text-5xl font-extrabold mb-1" x-text="temp + '°C'"></p>
+        <p class="text-base sm:text-lg mb-3" x-text="tempDesc"></p>
+        
+        <!-- اطلاعات تکمیلی با طراحی مدرن -->
+        <div class="grid grid-cols-2 gap-2 w-full text-xs sm:text-sm">
+          <!-- احساس دما -->
+          <div class="flex flex-col items-center p-2.5 rounded-xl bg-gradient-to-br from-orange-500/15 to-red-500/15 border border-orange-400/30 hover:scale-105 transition-transform">
+            <span class="text-xl sm:text-2xl mb-1">🌡️</span>
+            <span class="text-[10px] sm:text-xs opacity-70 mb-0.5">احساس دما</span>
+            <span class="font-bold text-sm sm:text-base" x-text="feelsLike + '°'"></span>
+          </div>
+          
+          <!-- رطوبت -->
+          <div class="flex flex-col items-center p-2.5 rounded-xl bg-gradient-to-br from-blue-500/15 to-cyan-500/15 border border-blue-400/30 hover:scale-105 transition-transform">
+            <span class="text-xl sm:text-2xl mb-1">💧</span>
+            <span class="text-[10px] sm:text-xs opacity-70 mb-0.5">رطوبت</span>
+            <span class="font-bold text-sm sm:text-base" x-text="humidity + '%'"></span>
+          </div>
+          
+          <!-- فشار هوا -->
+          <div class="flex flex-col items-center p-2.5 rounded-xl bg-gradient-to-br from-purple-500/15 to-pink-500/15 border border-purple-400/30 hover:scale-105 transition-transform">
+            <span class="text-xl sm:text-2xl mb-1">🎚️</span>
+            <span class="text-[10px] sm:text-xs opacity-70 mb-0.5">فشار هوا</span>
+            <span class="font-bold text-sm sm:text-base" x-text="pressure + ' hPa'"></span>
+          </div>
+          
+          <!-- دید -->
+          <div class="flex flex-col items-center p-2.5 rounded-xl bg-gradient-to-br from-green-500/15 to-emerald-500/15 border border-green-400/30 hover:scale-105 transition-transform">
+            <span class="text-xl sm:text-2xl mb-1">👁️</span>
+            <span class="text-[10px] sm:text-xs opacity-70 mb-0.5">میزان دید</span>
+            <span class="font-bold text-sm sm:text-base" x-text="visibility + ' km'"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ================= Alpine.js Logic ================= -->
+<script>
+const API_KEY = "8f38e1528de2f18b5fe0d04793dcc1ea";
+const LAT = "35.6892";   // تهران — اگر شهر دیگری می‌خواهی بگو
+const LON = "51.3890";
+
+function weatherApp(){
+  return {
+    theme: localStorage.getItem('shTheme') || 'dark',
+
+    // AQI
+    aqi: '---',
+    aqiText: 'در حال بارگذاری...',
+    aqiEmoji: '🌿',
+    aqiAdvice:'در حال بارگذاری...',
+    aqiGlowColor: '#10b981',
+
+    // باد
+    windSpeed: 0,
+    windMin: 5,
+    windMax: 50,
+    windDeg: 0,
+    windDirText: '--',
+    windColor: '#00f2ff',
+    windStrength: 'در حال بارگذاری...',
+
+    // دما
+    temp: '--',
+    tempMax: '--',
+    tempMin: '--',
+    tempDesc: '--',
+    weatherIcon: '☀️',
+    feelsLike: '--',
+    humidity: '--',
+    pressure: '--',
+    visibility: '--',
+
+    toggleTheme(){
+      this.theme = this.theme==='dark' ? 'light' : 'dark';
+      localStorage.setItem('shTheme', this.theme);
+    },
+
+    getAQIColor(aqi){
+      if(aqi<=50) return ['هوای پاک 🌿','🌿','هوای عالی 🌿، می‌تونید بیرون برید','#10b981'];
+      if(aqi<=100) return ['هوای متوسط 🌤️','🌤️','هوا خوبه، فعالیت سبک بیرون مشکلی ندارد','#fbbf24'];
+      if(aqi<=150) return ['ناسالم برای حساس‌ها 😷','😷','برای افراد حساس بهتر است بیرون نروند','#f97316'];
+      if(aqi<=200) return ['ناسالم ','❌','ماسک بزنید و تا حد امکان بیرون نروید','#ef4444'];
+      if(aqi<=300) return ['بسیار ناسالم ⚠️','⚠️','ماسک بزنید و از بیرون رفتن خودداری کنید','#dc2626'];
+      return ['خطرناک 💀','💀','در خانه بمانید و از بیرون رفتن اجتناب کنید','#991b1b'];
+    },
+
+    getWeatherIcon(temp){
+      if(temp>=30) return '☀️';
+      if(temp>=20) return '⛅';
+      if(temp>=10) return '☀️';
+      return '❄️';
+    },
+    
+    getDirName(deg){
+      if(deg >= 337.5 || deg < 22.5) return "شمال";
+      if(deg >= 22.5 && deg < 67.5) return "شمال‌شرقی";
+      if(deg >= 67.5 && deg < 112.5) return "شرقی";
+      if(deg >= 112.5 && deg < 157.5) return "جنوب‌شرقی";
+      if(deg >= 157.5 && deg < 202.5) return "جنوبی";
+      if(deg >= 202.5 && deg < 247.5) return "جنوب‌غربی";
+      if(deg >= 247.5 && deg < 292.5) return "غربی";
+      return "شمال‌غربی";
+    },
+    
+    getWindStrength(speed){
+      if(speed < 5) return 'آرام 🍃';
+      if(speed < 12) return 'ملایم 🌿';
+      if(speed < 20) return 'متوسط 💨';
+      if(speed < 30) return 'نسبتاً تند 🌬️';
+      if(speed < 40) return 'تند ⚠️';
+      return 'بسیار تند 🌪️';
+    },
+
+    init(){
+      // دریافت کیفیت هوا (AQI)
+      fetch(`https://api.openweathermap.org/data/2.5/air_pollution?lat=${LAT}&lon=${LON}&appid=${API_KEY}`)
+        .then(res => res.json())
+        .then(data => {
+          this.aqi = data.list[0].main.aqi * 50;
+          [this.aqiText, this.aqiEmoji, this.aqiAdvice, this.aqiGlowColor] = this.getAQIColor(this.aqi);
+        })
+        .catch(err => console.error('AQI Error:', err));
+
+      // دریافت اطلاعات آب و هوای معمولی (باد + دما)
+      fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${LAT}&lon=${LON}&appid=${API_KEY}&units=metric&lang=fa`)
+        .then(res => res.json())
+        .then(w => {
+          // دما
+          this.temp = Math.round(w.main.temp);
+          this.tempMax = Math.round(w.main.temp_max);
+          this.tempMin = Math.round(w.main.temp_min);
+          this.tempDesc = w.weather[0].description;
+          this.weatherIcon = this.getWeatherIcon(this.temp);
+          
+          // اطلاعات تکمیلی
+          this.feelsLike = Math.round(w.main.feels_like);
+          this.humidity = w.main.humidity;
+          this.pressure = w.main.pressure;
+          this.visibility = (w.visibility / 1000).toFixed(1); // تبدیل متر به کیلومتر
+
+          // باد
+          this.windSpeed = Math.round(w.wind.speed * 3.6); // تبدیل m/s به km/h
+          this.windDeg = w.wind.deg || 0;
+          this.windDirText = this.getDirName(this.windDeg);
+          this.windStrength = this.getWindStrength(this.windSpeed);
+          this.windMax = 50;
+          this.windMin = 0;
+          
+          if(this.windSpeed < 12) this.windColor = "#6ee7b7";
+          else if(this.windSpeed < 30) this.windColor = "#60a5fa";
+          else this.windColor = "#f87171";
+        })
+        .catch(err => console.error('Weather Error:', err));
+    },
+  }
+}
+</script>
+
+</body>
+</html>
